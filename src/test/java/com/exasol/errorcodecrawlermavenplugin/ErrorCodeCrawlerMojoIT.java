@@ -11,6 +11,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.*;
 import java.util.*;
+import java.util.logging.Logger;
+import java.util.stream.Stream;
 
 import org.apache.commons.io.FileUtils;
 import org.apache.maven.it.VerificationException;
@@ -19,8 +21,10 @@ import org.apache.maven.model.Parent;
 import org.hamcrest.Matcher;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import com.exasol.mavenpluginintegrationtesting.MavenIntegrationTestEnvironment;
 import com.exsol.errorcodemodel.*;
@@ -31,9 +35,16 @@ import com.exsol.errorcodemodel.*;
  * temporary project, runs the plugin on that project and checks the output.
  */
 @Tag("integration")
+@ParameterizedClass
+@MethodSource("mavenVersions")
 // [itest->dsn~mvn-verify-goal~1]
 class ErrorCodeCrawlerMojoIT {
-    private static MavenIntegrationTestEnvironment testEnvironment;
+    private static final Logger LOG = Logger.getLogger(ErrorCodeCrawlerMojoIT.class.getName());
+    private static final String MAVEN_3_9_11_SHA256 = "0d7125e8c91097b36edb990ea5934e6c68b4440eef4ea96510a0f6815e7eeadb";
+    private static final String MAVEN_3_10_2_SHA256 = "7d69999d218e025cf1c14691ba748a09706e47999bd505009403cef9d757c2df";
+    private static final String MAVEN_4_0_0_RC_7_SHA256 = "6ef648cbd5d06c4669fb43256b2fd03954019d97ab4f42fdfaa0a2d46ede9f2e";
+    private final String mavenVersion;
+    private MavenIntegrationTestEnvironment testEnvironment;
     private static final String CURRENT_VERSION = getCurrentProjectVersion();
     private static final Path PLUGIN_JAR = Path.of("target",
             "error-code-crawler-maven-plugin-" + CURRENT_VERSION + ".jar");
@@ -41,13 +52,34 @@ class ErrorCodeCrawlerMojoIT {
     private static final Path EXAMPLES_PATH = Path.of("src", "test", "java", "com", "exasol",
             "errorcodecrawlermavenplugin", "examples");
 
+    ErrorCodeCrawlerMojoIT(final String mavenVersion) {
+        this.mavenVersion = mavenVersion;
+    }
+
+    static Stream<String> mavenVersions() {
+        return Stream.of("3.9.11", // Fedora 45's default Maven version.
+                "3.10.2", "4.0.0-rc-7");
+    }
+
     @TempDir
     Path projectDir;
 
-    @BeforeAll
-    static void beforeAll() {
-        testEnvironment = new MavenIntegrationTestEnvironment();
+    @BeforeEach
+    void beforeEach(final TestInfo testInfo) {
+        testEnvironment = MavenIntegrationTestEnvironment.builder()
+                .mavenVersion(mavenVersion, mavenSha256(mavenVersion))
+                .build();
         testEnvironment.installPlugin(PLUGIN_JAR.toFile(), ERROR_CODE_CRAWLER_POM.toFile());
+        LOG.info(() -> "Running integration test '" + testInfo.getDisplayName() + "' with Maven " + mavenVersion);
+    }
+
+    private static String mavenSha256(final String version) {
+        return switch (version) {
+            case "3.9.11" -> MAVEN_3_9_11_SHA256;
+            case "3.10.2" -> MAVEN_3_10_2_SHA256;
+            case "4.0.0-rc-7" -> MAVEN_4_0_0_RC_7_SHA256;
+            default -> throw new IllegalArgumentException("No SHA-256 configured for Maven " + version);
+        };
     }
 
     @Test
@@ -301,11 +333,11 @@ class ErrorCodeCrawlerMojoIT {
     }
 
     private ITVerifier getVerifier() throws IOException {
-        return new ITVerifier(ErrorCodeCrawlerMojoIT.testEnvironment, this.projectDir);
+        return new ITVerifier(this.testEnvironment, this.projectDir, mavenVersion);
     }
 
     private ITVerifier getVerifierWithSubProject() throws IOException {
-        return new ITVerifier(ErrorCodeCrawlerMojoIT.testEnvironment, this.projectDir, true);
+        return new ITVerifier(this.testEnvironment, this.projectDir, true, mavenVersion);
     }
 
     static TestMavenModel mavenModel(final List<String> sourcePaths, final String skip) {
@@ -321,6 +353,7 @@ class ErrorCodeCrawlerMojoIT {
         private Path subProjectDir;
         private final Path projectMainSrcJava;
         private final Path projectMainSrcPackage;
+        private final String mavenVersion;
 
         private Path subProjectMainSrcJava;
         private Path subProjectMainSrcPackage;
@@ -330,13 +363,15 @@ class ErrorCodeCrawlerMojoIT {
         private Verifier mavenVerifier = null;
         private TestMavenModel mavenModel;
 
-        ITVerifier(final MavenIntegrationTestEnvironment testEnvironment, final Path projectDir) throws IOException {
-            this(testEnvironment, projectDir, false);
+        ITVerifier(final MavenIntegrationTestEnvironment testEnvironment, final Path projectDir, final String mavenVersion) throws IOException {
+            this(testEnvironment, projectDir, false, mavenVersion);
         }
 
-        ITVerifier(final MavenIntegrationTestEnvironment testEnvironment, final Path projectDir, final boolean withSubProject) throws IOException {
+        ITVerifier(final MavenIntegrationTestEnvironment testEnvironment, final Path projectDir, final boolean withSubProject, final String mavenVersion)
+                throws IOException {
             this.testEnvironment = testEnvironment;
             this.projectDir = projectDir;
+            this.mavenVersion = mavenVersion;
             this.projectMainSrcJava = this.projectDir.resolve(Path.of("src", "main", "java"));
             this.projectMainSrcPackage = this.projectMainSrcJava
                     .resolve(Path.of("com", "exasol", "errorcodecrawlermavenplugin", "examples"));
@@ -478,6 +513,9 @@ class ErrorCodeCrawlerMojoIT {
         ITVerifier verify() throws VerificationException {
             this.mavenVerifier = this.testEnvironment.getVerifier(this.projectDir);
             this.mavenVerifier.setSystemProperties(this.properties);
+            if (mavenVersion.startsWith("4.")) {
+                this.mavenVerifier.setCliOptions(List.of("--raw-streams"));
+            }
             this.mavenVerifier.executeGoal("error-code-crawler:verify");
             return this;
         }
