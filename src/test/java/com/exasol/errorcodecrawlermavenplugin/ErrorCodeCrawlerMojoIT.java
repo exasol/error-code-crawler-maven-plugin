@@ -46,7 +46,8 @@ class ErrorCodeCrawlerMojoIT {
 
     @BeforeAll
     static void beforeAll() {
-        testEnvironment = new MavenIntegrationTestEnvironment();
+        // TODO: add parameterized test
+        testEnvironment = MavenIntegrationTestEnvironment.builder().build();
         testEnvironment.installPlugin(PLUGIN_JAR.toFile(), ERROR_CODE_CRAWLER_POM.toFile());
     }
 

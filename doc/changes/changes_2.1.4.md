@@ -31,9 +31,14 @@ Version 1.23.0 corrects the documentation, but the behavior of doFinalize is unc
 
 ### Test Dependency Updates
 
-* Updated `org.apache.maven.shared:maven-verifier:1.8.0` to `2.0.0`
+* Updated `com.exasol:maven-plugin-integration-testing:1.1.5` to `2.0.0`
+* Removed `org.apache.maven.shared:maven-verifier:1.8.0`
+* Updated `org.jacoco:org.jacoco.agent:0.8.15` to `0.8.16`
 
 ### Plugin Dependency Updates
 
 * Updated `com.exasol:error-code-crawler-maven-plugin:2.1.3` to `2.1.4`
 * Updated `com.exasol:project-keeper-maven-plugin:5.8.0` to `5.8.2`
+* Updated `org.apache.maven.plugins:maven-failsafe-plugin:3.6.0` to `3.6.1`
+* Updated `org.apache.maven.plugins:maven-surefire-plugin:3.6.0` to `3.6.1`
+* Updated `org.jacoco:jacoco-maven-plugin:0.8.15` to `0.8.16`
