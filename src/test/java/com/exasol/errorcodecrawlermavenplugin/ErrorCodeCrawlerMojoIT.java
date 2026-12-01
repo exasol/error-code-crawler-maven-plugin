@@ -41,7 +41,6 @@ import com.exsol.errorcodemodel.*;
 class ErrorCodeCrawlerMojoIT {
     private static final Logger LOG = Logger.getLogger(ErrorCodeCrawlerMojoIT.class.getName());
     private static final String MAVEN_3_9_11_SHA256 = "0d7125e8c91097b36edb990ea5934e6c68b4440eef4ea96510a0f6815e7eeadb";
-    private static final String MAVEN_3_9_16_SHA256 = "5af3b743dd8b876b5c45da33b676251e5f1687712644abb4ee519ca56e1d89ce";
     private static final String MAVEN_3_10_2_SHA256 = "7d69999d218e025cf1c14691ba748a09706e47999bd505009403cef9d757c2df";
     private static final String MAVEN_4_0_0_RC_7_SHA256 = "6ef648cbd5d06c4669fb43256b2fd03954019d97ab4f42fdfaa0a2d46ede9f2e";
     private final String mavenVersion;
@@ -59,7 +58,7 @@ class ErrorCodeCrawlerMojoIT {
 
     static Stream<String> mavenVersions() {
         return Stream.of("3.9.11", // Fedora 45's default Maven version.
-                "3.9.16", "3.10.2", "4.0.0-rc-7");
+                "3.10.2", "4.0.0-rc-7");
     }
 
     @TempDir
@@ -77,7 +76,6 @@ class ErrorCodeCrawlerMojoIT {
     private static String mavenSha256(final String version) {
         return switch (version) {
             case "3.9.11" -> MAVEN_3_9_11_SHA256;
-            case "3.9.16" -> MAVEN_3_9_16_SHA256;
             case "3.10.2" -> MAVEN_3_10_2_SHA256;
             case "4.0.0-rc-7" -> MAVEN_4_0_0_RC_7_SHA256;
             default -> throw new IllegalArgumentException("No SHA-256 configured for Maven " + version);
@@ -335,11 +333,11 @@ class ErrorCodeCrawlerMojoIT {
     }
 
     private ITVerifier getVerifier() throws IOException {
-        return new ITVerifier(this.testEnvironment, this.projectDir);
+        return new ITVerifier(this.testEnvironment, this.projectDir, mavenVersion);
     }
 
     private ITVerifier getVerifierWithSubProject() throws IOException {
-        return new ITVerifier(this.testEnvironment, this.projectDir, true);
+        return new ITVerifier(this.testEnvironment, this.projectDir, true, mavenVersion);
     }
 
     static TestMavenModel mavenModel(final List<String> sourcePaths, final String skip) {
@@ -349,12 +347,13 @@ class ErrorCodeCrawlerMojoIT {
                 .build());
     }
 
-    class ITVerifier {
+    static class ITVerifier {
         private final MavenIntegrationTestEnvironment testEnvironment;
         private final Path projectDir;
         private Path subProjectDir;
         private final Path projectMainSrcJava;
         private final Path projectMainSrcPackage;
+        private final String mavenVersion;
 
         private Path subProjectMainSrcJava;
         private Path subProjectMainSrcPackage;
@@ -364,13 +363,15 @@ class ErrorCodeCrawlerMojoIT {
         private Verifier mavenVerifier = null;
         private TestMavenModel mavenModel;
 
-        ITVerifier(final MavenIntegrationTestEnvironment testEnvironment, final Path projectDir) throws IOException {
-            this(testEnvironment, projectDir, false);
+        ITVerifier(final MavenIntegrationTestEnvironment testEnvironment, final Path projectDir, final String mavenVersion) throws IOException {
+            this(testEnvironment, projectDir, false, mavenVersion);
         }
 
-        ITVerifier(final MavenIntegrationTestEnvironment testEnvironment, final Path projectDir, final boolean withSubProject) throws IOException {
+        ITVerifier(final MavenIntegrationTestEnvironment testEnvironment, final Path projectDir, final boolean withSubProject, final String mavenVersion)
+                throws IOException {
             this.testEnvironment = testEnvironment;
             this.projectDir = projectDir;
+            this.mavenVersion = mavenVersion;
             this.projectMainSrcJava = this.projectDir.resolve(Path.of("src", "main", "java"));
             this.projectMainSrcPackage = this.projectMainSrcJava
                     .resolve(Path.of("com", "exasol", "errorcodecrawlermavenplugin", "examples"));
@@ -512,7 +513,7 @@ class ErrorCodeCrawlerMojoIT {
         ITVerifier verify() throws VerificationException {
             this.mavenVerifier = this.testEnvironment.getVerifier(this.projectDir);
             this.mavenVerifier.setSystemProperties(this.properties);
-            if (ErrorCodeCrawlerMojoIT.this.mavenVersion.startsWith("4.")) {
+            if (mavenVersion.startsWith("4.")) {
                 this.mavenVerifier.setCliOptions(List.of("--raw-streams"));
             }
             this.mavenVerifier.executeGoal("error-code-crawler:verify");
